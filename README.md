@@ -1,4 +1,4 @@
-# sgx_bridge
+# SGX Bridge
 
 `sgx_bridge` is the thin compatibility layer for SGX Mods resources. It centralizes framework, inventory, target, notify, dispatch, and minigame access so SGX scripts do not call third-party resources directly.
 
