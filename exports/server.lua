@@ -49,6 +49,31 @@ local function validItem(item)
     return item
 end
 
+local function validSlot(slot)
+    slot = tonumber(slot)
+    if not slot or slot < 1 then return nil end
+    return math.floor(slot)
+end
+
+local function normalizeUsablePayload(src, item, payload, slot, metadata)
+    payload = type(payload) == 'table' and payload or {}
+    local name = payload.name or payload.itemName or payload.item or item
+    if type(name) == 'table' then
+        name = name.name or name.itemName
+    end
+
+    local md = payload.metadata or payload.info or payload.meta or metadata or {}
+
+    return {
+        source = tonumber(payload.source or payload.src or src),
+        name = name,
+        itemName = name,
+        slot = tonumber(payload.slot or payload.slotId or payload.slot_id or slot),
+        metadata = type(md) == 'table' and md or {},
+        raw = payload,
+    }
+end
+
 local function joinName(first, last)
     local fullName = trim(('%s %s'):format(first or '', last or ''))
     if fullName ~= '' then return fullName end
@@ -157,7 +182,17 @@ local function buildBridge()
 
     function Bridge.HasJob(src, jobName)
         src = validSource(src)
-        if not src or type(jobName) ~= 'string' or jobName == '' then return false end
+        if not src then return false end
+
+        if type(jobName) == 'table' then
+            for name, allowed in pairs(jobName) do
+                if allowed == true and Bridge.HasJob(src, name) then return true end
+                if type(allowed) == 'string' and Bridge.HasJob(src, allowed) then return true end
+            end
+            return false
+        end
+
+        if type(jobName) ~= 'string' or jobName == '' then return false end
 
         local fw = SGX.Framework
         if fw and fw.HasJob then
@@ -261,6 +296,45 @@ local function buildBridge()
         return false
     end
 
+    function Bridge.GetInventorySlot(src, slot)
+        src = validSource(src)
+        slot = validSlot(slot)
+        if not src or not slot then return nil end
+
+        local inv = SGX.Inventory
+        if inv and inv.GetInventorySlot then
+            local ok, result = safeCall(inv.GetInventorySlot, src, slot)
+            if ok then return result end
+            Shared.Warn(('GetInventorySlot failed for slot %s: %s'):format(tostring(slot), tostring(result)))
+        end
+
+        Shared.Warn('GetInventorySlot unsupported for inventory backend.')
+        return nil
+    end
+
+    function Bridge.GetItemSlot(src, slot)
+        return Bridge.GetInventorySlot(src, slot)
+    end
+
+    function Bridge.RemoveItemFromSlot(src, item, amount, slot)
+        -- SERVER ONLY: call after validating the action and expected slot item.
+        src = validSource(src)
+        item = validItem(item)
+        amount = validAmount(amount, 1)
+        slot = validSlot(slot)
+        if not src or not item or not amount or not slot then return false end
+
+        local inv = SGX.Inventory
+        if inv and inv.RemoveItemFromSlot then
+            local ok, result = safeCall(inv.RemoveItemFromSlot, src, item, amount, slot)
+            if ok then return result == true end
+            Shared.Warn(('RemoveItemFromSlot failed for %s slot %s: %s'):format(tostring(item), tostring(slot), tostring(result)))
+        end
+
+        Shared.Warn('RemoveItemFromSlot unsupported for inventory backend.')
+        return false
+    end
+
     function Bridge.CanCarryItem(src, item, amount, metadata)
         -- SERVER ONLY: capacity precheck before attempting AddItem.
         src = validSource(src)
@@ -305,9 +379,15 @@ local function buildBridge()
     end
 
     function Bridge.RegisterUsableItem(item, cb)
+        item = validItem(item)
+        if not item or type(cb) ~= 'function' then return false end
+
         local inv = SGX.Inventory
         if inv and inv.RegisterUsableItem then
-            local ok, result = safeCall(inv.RegisterUsableItem, item, cb)
+            local ok, result = safeCall(inv.RegisterUsableItem, item, function(src, payload, slot, metadata)
+                local normalized = normalizeUsablePayload(src, item, payload, slot, metadata)
+                return cb(normalized.source or src, normalized)
+            end)
             if ok then
                 return result == true
             end
@@ -316,6 +396,15 @@ local function buildBridge()
         end
 
         return false
+    end
+
+    -- Appearance
+    function Bridge.SaveAppearance(src)
+        src = validSource(src)
+        if not src then return false end
+
+        TriggerClientEvent('sgx_bridge:client:saveAppearance', src)
+        return true
     end
 
     -- Dispatch (server-side wrapper; dispatch resources differ wildly)
@@ -330,6 +419,10 @@ local function buildBridge()
     -- Notify (server -> client)
     function Bridge.Notify(src, message, ntype)
         if type(src) ~= 'number' then return end
+        if type(message) == 'table' then
+            TriggerClientEvent('sgx_bridge:client:notify', src, message.description or message.message or message.text, message.type or message.ntype or ntype or 'info')
+            return
+        end
         TriggerClientEvent('sgx_bridge:client:notify', src, message, ntype or 'info')
     end
 
@@ -372,6 +465,18 @@ exports('RemoveItem', function(src, item, amount, metadata)
     return getBridge().RemoveItem(src, item, amount, metadata)
 end)
 
+exports('GetInventorySlot', function(src, slot)
+    return getBridge().GetInventorySlot(src, slot)
+end)
+
+exports('GetItemSlot', function(src, slot)
+    return getBridge().GetItemSlot(src, slot)
+end)
+
+exports('RemoveItemFromSlot', function(src, item, amount, slot)
+    return getBridge().RemoveItemFromSlot(src, item, amount, slot)
+end)
+
 exports('CanCarryItem', function(src, item, amount, metadata)
     return getBridge().CanCarryItem(src, item, amount, metadata)
 end)
@@ -410,6 +515,10 @@ end)
 
 exports('RegisterUsableItem', function(item, cb)
     return getBridge().RegisterUsableItem(item, cb)
+end)
+
+exports('SaveAppearance', function(src)
+    return getBridge().SaveAppearance(src)
 end)
 
 --========================================================

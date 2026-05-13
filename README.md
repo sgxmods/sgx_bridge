@@ -1,4 +1,4 @@
-# SGX Bridge
+# sgx_bridge
 
 `sgx_bridge` is the thin compatibility layer for SGX Mods resources. It centralizes framework, inventory, target, notify, dispatch, and minigame access so SGX scripts do not call third-party resources directly.
 
@@ -49,6 +49,9 @@ Server-safe exports:
 - `HasItem(src, item, amount)`
 - `AddItem(src, item, amount, metadata)`
 - `RemoveItem(src, item, amount, metadata)`
+- `GetInventorySlot(src, slot)`
+- `GetItemSlot(src, slot)`
+- `RemoveItemFromSlot(src, item, amount, slot)`
 - `CanCarryItem(src, item, amount, metadata)`
 - `Notify(src, message, type)`
 - `GetIdentifier(src)`
@@ -59,6 +62,7 @@ Server-safe exports:
 - `Dispatch(jobType, payload)`
 - `GetItemCount(src, item, metadata)`
 - `RegisterUsableItem(item, cb)`
+- `SaveAppearance(src)`
 
 `AddItem`, `RemoveItem`, `CanCarryItem`, `AddMoney`, and `RemoveMoney` are server-only operations. Do not expose them through client events or callbacks. Validate the gameplay action in your server script first, then call the bridge.
 
@@ -67,6 +71,7 @@ Server-safe exports:
 Client-safe exports:
 - `Get()`
 - `Notify(message, type)`
+- `Notify({ description = 'Text', type = 'info' })`
 - `HasItem(item, amount)`
 - `UseItem(data, cb)`
 - `AddLocalEntity(entity, options)`
@@ -75,6 +80,7 @@ Client-safe exports:
 - `RemoveZone(name)`
 - `SkillCheck(data)`
 - `SkillBar(data)`
+- `SaveAppearance()`
 
 Compatibility stubs:
 - `AddItem(...)`
@@ -153,12 +159,49 @@ exports.sgx_bridge:RemoveZone('scrap_spot_1')
 Server usable item:
 
 ```lua
-exports.sgx_bridge:RegisterUsableItem('repairkit', function(src, itemData)
-    TriggerClientEvent('my_resource:client:useRepairKit', src, itemData)
+exports.sgx_bridge:RegisterUsableItem('repairkit', function(src, payload)
+    print(payload.source, payload.itemName, payload.slot, json.encode(payload.metadata))
+    TriggerClientEvent('my_resource:client:useRepairKit', src, payload)
 end)
 ```
 
-With `ox_inventory`, `RegisterUsableItem` is implemented as a safe post-use server hook for SGX callbacks. The item itself should still be defined through the normal ox inventory item configuration.
+`RegisterUsableItem` callbacks receive a normalized payload:
+
+```lua
+{
+    source = src,
+    name = 'repairkit',
+    itemName = 'repairkit',
+    slot = 1,
+    metadata = {},
+    raw = {}, -- original backend payload when available
+}
+```
+
+With `ox_inventory`, `RegisterUsableItem` is implemented as a safe post-use server hook for SGX callbacks. The item itself should still be defined through the normal ox inventory item configuration. Backends that cannot reliably register usable items return `false` and warn instead of faking support.
+
+Slot-specific inventory helpers:
+
+```lua
+local slotData = exports.sgx_bridge:GetInventorySlot(source, slot)
+if not slotData or slotData.name ~= 'clothing_hat' then return end
+
+exports.sgx_bridge:RemoveItemFromSlot(source, 'clothing_hat', 1, slot)
+```
+
+`GetInventorySlot` / `GetItemSlot` return backend slot data or `nil`. `RemoveItemFromSlot` returns `true` only when the backend confirms removal. Unsupported inventory backends return `nil` / `false` and log a warning.
+
+Appearance save:
+
+```lua
+-- Server asks a specific client to save through the configured appearance adapter.
+exports.sgx_bridge:SaveAppearance(source)
+
+-- Client-side save.
+exports.sgx_bridge:SaveAppearance()
+```
+
+`SaveAppearance` currently supports standard/current `illenium-appearance` builds by reading `getPedAppearance(PlayerPedId())` client-side and sending `illenium-appearance:server:saveAppearance`. If no supported appearance backend is started, or the appearance export is unavailable, it returns `false` and warns without crashing.
 
 ## Integration Pattern
 
@@ -171,5 +214,5 @@ With `ox_inventory`, `RegisterUsableItem` is implemented as a safe post-use serv
 ## Placeholders and Limits
 
 - `standalone` framework and inventory are production-safe placeholders and do not grant money/items or claim item ownership.
-- `ak47_inventory`, `codem-inventory`, and `origen_inventory` expose item count helpers, but usable item registration is left as an explicit placeholder unless those resources provide a stable server API in your install.
+- `ak47_inventory`, `codem-inventory`, and `origen_inventory` expose item count helpers, but slot-specific inventory helpers and usable item registration are left as explicit placeholders unless those resources provide a stable server API in your install.
 - `framework` notify is a hook point. Add a local `Notify.Framework(message, type)` implementation if your framework provides a preferred notification wrapper.

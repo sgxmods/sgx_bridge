@@ -41,6 +41,16 @@ function Inventory.RemoveItem(src, item, amount, metadata)
     return result == true
 end
 
+function Inventory.GetInventorySlot(src, slot)
+    Shared.Warn(('GetInventorySlot is not implemented for codem-inventory in sgx_bridge: slot %s'):format(tostring(slot)))
+    return nil
+end
+
+function Inventory.RemoveItemFromSlot(src, item, amount, slot)
+    Shared.Warn(('RemoveItemFromSlot is not implemented for codem-inventory in sgx_bridge: %s slot %s'):format(tostring(item), tostring(slot)))
+    return false
+end
+
 function Inventory.CanCarryItem(src, item, amount, metadata)
     Shared.Warn(('CanCarryItem is not implemented for codem-inventory in sgx_bridge: %s'):format(tostring(item)))
     return false

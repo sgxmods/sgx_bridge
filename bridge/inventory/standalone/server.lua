@@ -14,6 +14,16 @@ function Inventory.RemoveItem(src, item, amount, metadata)
     return false
 end
 
+function Inventory.GetInventorySlot(src, slot)
+    Shared.DebugPrint(('Standalone.GetInventorySlot slot %s for %s - placeholder only'):format(tostring(slot), tostring(src)))
+    return nil
+end
+
+function Inventory.RemoveItemFromSlot(src, item, amount, slot)
+    Shared.DebugPrint(('Standalone.RemoveItemFromSlot %s x%s slot %s from %s - placeholder only'):format(item, amount or 1, tostring(slot), src))
+    return false
+end
+
 function Inventory.CanCarryItem(src, item, amount, metadata)
     Shared.DebugPrint(('Standalone.CanCarryItem %s x%s for %s - placeholder only'):format(item, amount or 1, src))
     return false

@@ -42,6 +42,38 @@ function Inventory.RemoveItem(src, item, amount, metadata)
     return result == true
 end
 
+function Inventory.GetInventorySlot(src, slot)
+    local inv = ox()
+    if not inv or type(inv.GetSlot) ~= 'function' then return nil end
+
+    local ok, result = pcall(function()
+        return inv:GetSlot(src, slot)
+    end)
+
+    if not ok then
+        Shared.Warn(('ox_inventory:GetSlot failed for slot %s: %s'):format(tostring(slot), tostring(result)))
+        return nil
+    end
+
+    return result
+end
+
+function Inventory.RemoveItemFromSlot(src, item, amount, slot)
+    local inv = ox()
+    if not inv then return false end
+
+    local ok, result = pcall(function()
+        return inv:RemoveItem(src, item, amount or 1, nil, slot)
+    end)
+
+    if not ok then
+        Shared.Warn(('ox_inventory:RemoveItemFromSlot failed for %s slot %s: %s'):format(tostring(item), tostring(slot), tostring(result)))
+        return false
+    end
+
+    return result == true
+end
+
 function Inventory.CanCarryItem(src, item, amount, metadata)
     local inv = ox()
     if not inv or type(inv.CanCarryItem) ~= 'function' then return false end
@@ -132,6 +164,12 @@ AddEventHandler('ox_inventory:usedItem', function(playerId, name, slotId, metada
             ))
         end
     end
+
+    itemData.source = playerId
+    itemData.name = itemData.name or name
+    itemData.itemName = itemData.itemName or itemData.name or name
+    itemData.slot = itemData.slot or slotId
+    itemData.metadata = itemData.metadata or metadata or {}
 
     local ok, err = pcall(cb, playerId, itemData, slotId, metadata)
     if not ok then

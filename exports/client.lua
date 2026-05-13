@@ -27,6 +27,11 @@ local function buildBridge()
             ntype   = b
         end
 
+        if type(message) == 'table' then
+            ntype = message.type or message.ntype or ntype
+            message = message.description or message.message or message.text
+        end
+
         if SGX.Notify and SGX.Notify.Send then
             return SGX.Notify.Send(nil, message, ntype)
         end
@@ -129,6 +134,41 @@ local function buildBridge()
         end
 
         return result
+    end
+
+    --====================================================
+    -- Appearance helpers
+    --====================================================
+    function Bridge.SaveAppearance()
+        -- illenium-appearance compatibility:
+        -- Standard/current illenium builds expose getPedAppearance on the client,
+        -- then persist via illenium-appearance:server:saveAppearance.
+        -- Older/non-standard builds without getPedAppearance are treated as
+        -- unsupported and return false instead of calling guessed exports.
+        if GetResourceState('illenium-appearance') ~= 'started' then
+            if Shared and Shared.Warn then
+                Shared.Warn('illenium-appearance is not started; SaveAppearance returning false.')
+            else
+                print('[sgx_bridge][client] illenium-appearance is not started; SaveAppearance returning false.')
+            end
+            return false
+        end
+
+        local ok, result = pcall(function()
+            return exports['illenium-appearance']:getPedAppearance(PlayerPedId())
+        end)
+
+        if not ok or type(result) ~= 'table' then
+            if Shared and Shared.Warn then
+                Shared.Warn(('illenium-appearance getPedAppearance unavailable; SaveAppearance returning false: %s'):format(tostring(result)))
+            else
+                print(('[sgx_bridge][client] illenium-appearance getPedAppearance unavailable; SaveAppearance returning false: %s'):format(tostring(result)))
+            end
+            return false
+        end
+
+        TriggerServerEvent('illenium-appearance:server:saveAppearance', result)
+        return true
     end
 
     --====================================================
@@ -482,6 +522,22 @@ exports('SkillBar', function(data)
     end
 
     return false
+end)
+
+exports('SaveAppearance', function()
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.SaveAppearance then
+        return bridge.SaveAppearance()
+    end
+
+    return false
+end)
+
+RegisterNetEvent('sgx_bridge:client:saveAppearance', function()
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.SaveAppearance then
+        bridge.SaveAppearance()
+    end
 end)
 
 if Shared and Shared.DebugPrint then

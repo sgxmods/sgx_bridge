@@ -4,7 +4,7 @@ game 'gta5'
 name 'sgx_bridge'
 author 'SGX Mods'
 description 'SGX Bridge | Unified framework, inventory, dispatch & notify layer for SGX resources'
-version '1.0.0'
+version '1.1.0'
 lua54 'yes'
 
 shared_scripts {

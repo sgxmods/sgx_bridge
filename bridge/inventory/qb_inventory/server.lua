@@ -68,6 +68,45 @@ function Inventory.RemoveItem(src, item, amount, metadata)
     return success == true
 end
 
+function Inventory.GetInventorySlot(src, slot)
+    local player = getPlayer(src)
+    if not player or not player.Functions then return nil end
+
+    local ok, result = pcall(function()
+        if player.Functions.GetItemBySlot then
+            return player.Functions.GetItemBySlot(slot)
+        end
+
+        local items = player.PlayerData and player.PlayerData.items
+        return items and items[slot] or nil
+    end)
+
+    if not ok then
+        Shared.Warn(('qb-inventory GetInventorySlot failed for slot %s: %s'):format(tostring(slot), tostring(result)))
+        return nil
+    end
+
+    return result
+end
+
+function Inventory.RemoveItemFromSlot(src, item, amount, slot)
+    local player = getPlayer(src)
+    if not player or not player.Functions or not player.Functions.RemoveItem then
+        return false
+    end
+
+    local ok, success = pcall(function()
+        return player.Functions.RemoveItem(item, amount or 1, slot)
+    end)
+
+    if not ok then
+        Shared.Warn(('qb-inventory RemoveItemFromSlot failed for %s slot %s: %s'):format(tostring(item), tostring(slot), tostring(success)))
+        return false
+    end
+
+    return success == true
+end
+
 function Inventory.CanCarryItem(src, item, amount, metadata)
     Shared.Warn(('CanCarryItem is not implemented for qb-inventory in sgx_bridge: %s'):format(tostring(item)))
     return false
@@ -115,7 +154,13 @@ function Inventory.RegisterUsableItem(item, cb)
 
     local ok, err = pcall(function()
         c.Functions.CreateUseableItem(item, function(source, itemData)
-            cb(source, itemData)
+            itemData = type(itemData) == 'table' and itemData or {}
+            itemData.source = source
+            itemData.name = itemData.name or item
+            itemData.itemName = itemData.itemName or itemData.name
+            itemData.slot = itemData.slot
+            itemData.metadata = itemData.metadata or itemData.info or {}
+            cb(source, itemData, itemData.slot, itemData.metadata)
         end)
     end)
 
