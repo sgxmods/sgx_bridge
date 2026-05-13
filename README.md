@@ -23,7 +23,15 @@ Inventories:
 
 Targets:
 - `ox_target`
+- `qb-target`
 - `none`
+
+Progress:
+- `ox_lib`
+- `qb` / `progressbar`
+- `tmc` best-effort adapter
+- `custom` hook placeholder
+- `none` intentional no-UI progress
 
 Notify:
 - `ox`
@@ -76,8 +84,15 @@ Client-safe exports:
 - `UseItem(data, cb)`
 - `AddLocalEntity(entity, options)`
 - `RemoveLocalEntity(entity, names)`
+- `AddModel(models, options)`
+- `RemoveModel(models, names)`
+- `AddBoxZone(name, coords, size, options)`
 - `AddSphereZone(name, coords, radius, options)`
 - `RemoveZone(name)`
+- `ProgressBar(data)`
+- `ProgressCircle(data)`
+- `CancelProgress()`
+- `IsProgressActive()`
 - `SkillCheck(data)`
 - `SkillBar(data)`
 - `SaveAppearance()`
@@ -139,6 +154,38 @@ exports.sgx_bridge:AddLocalEntity(entity, {
 exports.sgx_bridge:RemoveLocalEntity(entity, optionName)
 ```
 
+Client target model:
+
+```lua
+exports.sgx_bridge:AddModel({ 'prop_tool_box_04' }, {
+    {
+        name = 'example_action',
+        label = 'Use',
+        icon = 'fa-solid fa-hand',
+        distance = 2.0,
+        onSelect = function(data)
+            print('selected')
+        end
+    }
+})
+```
+
+Client target box zone:
+
+```lua
+exports.sgx_bridge:AddBoxZone('example_box', vector3(100.0, 100.0, 30.0), vector3(2.0, 2.0, 2.0), {
+    {
+        name = 'example_zone_action',
+        label = 'Use',
+        icon = 'fa-solid fa-hand',
+        distance = 2.0,
+        onSelect = function(data)
+            print('zone selected')
+        end
+    }
+})
+```
+
 Client target sphere zone:
 
 ```lua
@@ -154,7 +201,82 @@ exports.sgx_bridge:AddSphereZone('scrap_spot_1', vector3(2400.0, 3120.0, 48.0), 
 exports.sgx_bridge:RemoveZone('scrap_spot_1')
 ```
 
-`AddSphereZone` currently supports `ox_target` and returns `false` for `none` or unsupported target backends. `qb-target` zone support is intentionally not faked.
+Target exports are routed through the configured bridge target backend. `ox_target` supports local entities, models, box zones, sphere zones, and zone removal. `qb-target` supports local entities, models, box zones, and zone removal. Unsupported combinations return `false` without crashing.
+
+Client progress:
+
+```lua
+local completed = exports.sgx_bridge:ProgressBar({
+    label = 'Doing action...',
+    duration = 5000,
+    canCancel = true,
+    disable = {
+        move = true,
+        car = true,
+        combat = true
+    }
+})
+
+if not completed then
+    return
+end
+```
+
+Progress circle:
+
+```lua
+local completed = exports.sgx_bridge:ProgressCircle({
+    label = 'Calibrating...',
+    duration = 3000,
+    canCancel = true,
+})
+```
+
+Migration from direct `ox_lib` progress:
+
+```lua
+-- Before
+local completed = lib.progressBar({
+    label = 'Doing action...',
+    duration = 5000,
+    canCancel = true,
+})
+
+-- After
+local completed = exports.sgx_bridge:ProgressBar({
+    label = 'Doing action...',
+    duration = 5000,
+    canCancel = true,
+})
+```
+
+Migration from direct `ox_target` entity targets:
+
+```lua
+-- Before
+exports.ox_target:addLocalEntity(entity, {
+    {
+        name = 'example_action',
+        label = 'Use',
+        icon = 'fa-solid fa-hand',
+        onSelect = function(data)
+            print('selected')
+        end
+    }
+})
+
+-- After
+exports.sgx_bridge:AddLocalEntity(entity, {
+    {
+        name = 'example_action',
+        label = 'Use',
+        icon = 'fa-solid fa-hand',
+        onSelect = function(data)
+            print('selected')
+        end
+    }
+})
+```
 
 Server usable item:
 
@@ -205,8 +327,8 @@ exports.sgx_bridge:SaveAppearance()
 
 ## Integration Pattern
 
-1. SGX scripts read `Config.Framework`, `Config.Inventory`, `Config.Target`, `Config.Notify`, and `Config.Dispatch` only through this bridge.
-2. Client scripts may call read-only helpers such as `HasItem`, UI helpers such as `Notify`, target helpers, and minigames.
+1. SGX scripts read `Config.Framework`, `Config.Inventory`, `Config.Target`, `Config.Progress`, `Config.Notify`, and `Config.Dispatch` only through this bridge.
+2. Client scripts may call read-only helpers such as `HasItem`, UI helpers such as `Notify`, target helpers, progress helpers, and minigames.
 3. Server scripts own all reward, cost, cooldown, permission, and anti-abuse validation.
 4. Server scripts call `AddItem`, `RemoveItem`, money helpers on `exports.sgx_bridge:Get()`, and dispatch only after validation.
 5. Resource-specific code should not directly call framework or inventory exports unless the bridge is intentionally being extended.
@@ -216,3 +338,7 @@ exports.sgx_bridge:SaveAppearance()
 - `standalone` framework and inventory are production-safe placeholders and do not grant money/items or claim item ownership.
 - `ak47_inventory`, `codem-inventory`, and `origen_inventory` expose item count helpers, but slot-specific inventory helpers and usable item registration are left as explicit placeholders unless those resources provide a stable server API in your install.
 - `framework` notify is a hook point. Add a local `Notify.Framework(message, type)` implementation if your framework provides a preferred notification wrapper.
+- `tmc` progress support is best-effort because TMC installs vary. Unsupported TMC progress functions return `false`.
+- `custom` progress is a stub hook. Define `SGX.CustomProgress` locally if your server needs a bespoke adapter.
+- `qb-target` sphere zones are not faked by the bridge. Use `AddBoxZone`, entity targets, or model targets for `qb-target` resources.
+- Missing or unavailable progress backends use the fallback adapter and return `false`. `Config.Progress = 'none'` is the intentional no-UI path and may wait for the duration before returning success.

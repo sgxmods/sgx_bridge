@@ -4,7 +4,7 @@ game 'gta5'
 name 'sgx_bridge'
 author 'SGX Mods'
 description 'SGX Bridge | Unified framework, inventory, dispatch & notify layer for SGX resources'
-version '1.1.0'
+version '1.2.0'
 lua54 'yes'
 
 shared_scripts {
@@ -55,6 +55,20 @@ client_scripts {
 
     -- Minigames bridge
     'bridge/minigames/client.lua',
+
+    -- Target bridge
+    'bridge/target/client/fallback.lua',
+    'bridge/target/client/ox_target.lua',
+    'bridge/target/client/qb_target.lua',
+    'bridge/target/client/init.lua',
+
+    -- Progress bridge
+    'bridge/progress/client/fallback.lua',
+    'bridge/progress/client/ox_lib.lua',
+    'bridge/progress/client/qb.lua',
+    'bridge/progress/client/tmc.lua',
+    'bridge/progress/client/custom.lua',
+    'bridge/progress/client/init.lua',
 
     'exports/client.lua',
 }

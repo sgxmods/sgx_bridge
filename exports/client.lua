@@ -1,10 +1,59 @@
 local SGX    = SGX or {}
 local Shared = SGX.Shared or {}
-local Zones  = {}
 
 local function safe(...)
     local ok, res = pcall(...)
     return ok, res
+end
+
+local function attachClientWrappers(Bridge)
+    Bridge = Bridge or {}
+
+    Bridge.AddLocalEntity = Bridge.AddLocalEntity or function(entity, options)
+        return SGX.Target and SGX.Target.AddLocalEntity and SGX.Target.AddLocalEntity(entity, options) or false
+    end
+
+    Bridge.RemoveLocalEntity = Bridge.RemoveLocalEntity or function(entity, names)
+        return SGX.Target and SGX.Target.RemoveLocalEntity and SGX.Target.RemoveLocalEntity(entity, names) or false
+    end
+
+    Bridge.AddModel = Bridge.AddModel or function(models, options)
+        return SGX.Target and SGX.Target.AddModel and SGX.Target.AddModel(models, options) or false
+    end
+
+    Bridge.RemoveModel = Bridge.RemoveModel or function(models, names)
+        return SGX.Target and SGX.Target.RemoveModel and SGX.Target.RemoveModel(models, names) or false
+    end
+
+    Bridge.AddBoxZone = Bridge.AddBoxZone or function(name, coords, size, options)
+        return SGX.Target and SGX.Target.AddBoxZone and SGX.Target.AddBoxZone(name, coords, size, options) or false
+    end
+
+    Bridge.AddSphereZone = Bridge.AddSphereZone or function(name, coords, radius, options)
+        return SGX.Target and SGX.Target.AddSphereZone and SGX.Target.AddSphereZone(name, coords, radius, options) or false
+    end
+
+    Bridge.RemoveZone = Bridge.RemoveZone or function(name)
+        return SGX.Target and SGX.Target.RemoveZone and SGX.Target.RemoveZone(name) or false
+    end
+
+    Bridge.ProgressBar = Bridge.ProgressBar or function(data)
+        return SGX.Progress and SGX.Progress.ProgressBar and SGX.Progress.ProgressBar(data) or false
+    end
+
+    Bridge.ProgressCircle = Bridge.ProgressCircle or function(data)
+        return SGX.Progress and SGX.Progress.ProgressCircle and SGX.Progress.ProgressCircle(data) or false
+    end
+
+    Bridge.CancelProgress = Bridge.CancelProgress or function()
+        return SGX.Progress and SGX.Progress.CancelProgress and SGX.Progress.CancelProgress() or false
+    end
+
+    Bridge.IsProgressActive = Bridge.IsProgressActive or function()
+        return SGX.Progress and SGX.Progress.IsProgressActive and SGX.Progress.IsProgressActive() or false
+    end
+
+    return Bridge
 end
 
 --========================================================
@@ -171,215 +220,51 @@ local function buildBridge()
         return true
     end
 
-    --====================================================
-    -- Target helpers
-    --====================================================
-    local function getTargetBackend()
-        return (SGX.Config and SGX.Config.Target) or 'ox_target'
-    end
-
-    local function getOxTarget()
-        if GetResourceState('ox_target') ~= 'started' then
-            return nil
-        end
-
-        local ok, target = safe(function()
-            return exports.ox_target
-        end)
-
-        if ok then return target end
-
-        return nil
-    end
-
-    local function warn(message)
-        if Shared and Shared.Warn then
-            Shared.Warn(message)
-        else
-            print(('[sgx_bridge][client] %s'):format(tostring(message)))
-        end
-    end
-
-    local function validZoneName(name)
-        if type(name) ~= 'string' then return nil end
-        name = name:gsub('^%s*(.-)%s*$', '%1')
-        if name == '' then return nil end
-        return name
-    end
-
-    local function validCoords(coords)
-        if type(coords) ~= 'vector3' and type(coords) ~= 'vector4' and type(coords) ~= 'table' then
-            return nil
-        end
-
-        local x = tonumber(coords.x)
-        local y = tonumber(coords.y)
-        local z = tonumber(coords.z)
-        if not x or not y or not z then return nil end
-
-        return vector3(x, y, z)
-    end
-
-    local function buildZoneOptions(name, options, radius)
-        if type(options) ~= 'table' then return nil end
-
-        if options[1] ~= nil then
-            return options
-        end
-
-        local option = {}
-        for key, value in pairs(options) do
-            option[key] = value
-        end
-
-        option.name = option.name or name
-        option.distance = option.distance or (radius + 1.0)
-
-        return { option }
-    end
-
     function Bridge.AddLocalEntity(entity, options)
-        if not entity or not DoesEntityExist(entity) then
-            return false
-        end
-
-        if type(options) ~= 'table' then
-            return false
-        end
-
-        local backend = getTargetBackend()
-
-        if backend == 'none' then
-            return false
-        end
-
-        if backend == 'ox_target' or backend == 'ox' then
-            local target = getOxTarget()
-            if not target or type(target.addLocalEntity) ~= 'function' then
-                return false
-            end
-
-            local ok = pcall(function()
-                target:addLocalEntity(entity, options)
-            end)
-
-            return ok == true
-        end
-
-        return false
+        return SGX.Target and SGX.Target.AddLocalEntity and SGX.Target.AddLocalEntity(entity, options) or false
     end
 
     function Bridge.RemoveLocalEntity(entity, names)
-        if not entity then
-            return false
-        end
+        return SGX.Target and SGX.Target.RemoveLocalEntity and SGX.Target.RemoveLocalEntity(entity, names) or false
+    end
 
-        local backend = getTargetBackend()
+    function Bridge.AddModel(models, options)
+        return SGX.Target and SGX.Target.AddModel and SGX.Target.AddModel(models, options) or false
+    end
 
-        if backend == 'none' then
-            return false
-        end
+    function Bridge.RemoveModel(models, names)
+        return SGX.Target and SGX.Target.RemoveModel and SGX.Target.RemoveModel(models, names) or false
+    end
 
-        if backend == 'ox_target' or backend == 'ox' then
-            local target = getOxTarget()
-            if not target or type(target.removeLocalEntity) ~= 'function' then
-                return false
-            end
-
-            local ok = pcall(function()
-                target:removeLocalEntity(entity, names)
-            end)
-
-            return ok == true
-        end
-
-        return false
+    function Bridge.AddBoxZone(name, coords, size, options)
+        return SGX.Target and SGX.Target.AddBoxZone and SGX.Target.AddBoxZone(name, coords, size, options) or false
     end
 
     function Bridge.AddSphereZone(name, coords, radius, options)
-        name = validZoneName(name)
-        coords = validCoords(coords)
-        radius = tonumber(radius)
-
-        if not name or not coords or not radius or radius <= 0.0 or type(options) ~= 'table' then
-            return false
-        end
-
-        local backend = getTargetBackend()
-
-        if backend == 'none' then
-            return false
-        end
-
-        if backend == 'qb' or backend == 'qb-target' then
-            warn('qb-target sphere zones are not implemented in sgx_bridge; AddSphereZone returning false.')
-            return false
-        end
-
-        if backend == 'ox_target' or backend == 'ox' then
-            local target = getOxTarget()
-            if not target or type(target.addSphereZone) ~= 'function' then
-                return false
-            end
-
-            local zoneOptions = buildZoneOptions(name, options, radius)
-            if not zoneOptions then return false end
-
-            local ok, zoneId = pcall(function()
-                return target:addSphereZone({
-                    name = name,
-                    coords = coords,
-                    radius = radius,
-                    debug = options.debug == true,
-                    options = zoneOptions,
-                })
-            end)
-
-            if not ok or not zoneId then
-                warn(('ox_target addSphereZone failed for %s: %s'):format(name, tostring(zoneId)))
-                return false
-            end
-
-            Zones[name] = zoneId
-            return true
-        end
-
-        return false
+        return SGX.Target and SGX.Target.AddSphereZone and SGX.Target.AddSphereZone(name, coords, radius, options) or false
     end
 
     function Bridge.RemoveZone(name)
-        name = validZoneName(name)
-        if not name then return false end
+        return SGX.Target and SGX.Target.RemoveZone and SGX.Target.RemoveZone(name) or false
+    end
 
-        local backend = getTargetBackend()
+    --====================================================
+    -- Progress helpers
+    --====================================================
+    function Bridge.ProgressBar(data)
+        return SGX.Progress and SGX.Progress.ProgressBar and SGX.Progress.ProgressBar(data) or false
+    end
 
-        if backend == 'none' then
-            Zones[name] = nil
-            return false
-        end
+    function Bridge.ProgressCircle(data)
+        return SGX.Progress and SGX.Progress.ProgressCircle and SGX.Progress.ProgressCircle(data) or false
+    end
 
-        if backend == 'qb' or backend == 'qb-target' then
-            warn('qb-target sphere zones are not implemented in sgx_bridge; RemoveZone returning false.')
-            Zones[name] = nil
-            return false
-        end
+    function Bridge.CancelProgress()
+        return SGX.Progress and SGX.Progress.CancelProgress and SGX.Progress.CancelProgress() or false
+    end
 
-        if backend == 'ox_target' or backend == 'ox' then
-            local target = getOxTarget()
-            if not target or type(target.removeZone) ~= 'function' then
-                return false
-            end
-
-            local zoneId = Zones[name] or name
-            local ok = pcall(function()
-                target:removeZone(zoneId)
-            end)
-
-            Zones[name] = nil
-            return ok == true
-        end
-
-        return false
+    function Bridge.IsProgressActive()
+        return SGX.Progress and SGX.Progress.IsProgressActive and SGX.Progress.IsProgressActive() or false
     end
 
     --====================================================
@@ -403,7 +288,7 @@ local function buildBridge()
         return Bridge.SkillCheck(data)
     end
 
-    return Bridge
+    return attachClientWrappers(Bridge)
 end
 
 --========================================================
@@ -417,10 +302,10 @@ exports('Get', function()
         else
             print(('[sgx_bridge][client] build failed: %s'):format(bridge))
         end
-        return {}
+        return attachClientWrappers({})
     end
 
-    return bridge
+    return attachClientWrappers(bridge)
 end)
 
 exports('Notify', function(a, b, c)
@@ -476,13 +361,40 @@ exports('AddLocalEntity', function(entity, options)
         return bridge.AddLocalEntity(entity, options)
     end
 
-    return false
+    return SGX.Target and SGX.Target.AddLocalEntity and SGX.Target.AddLocalEntity(entity, options) or false
 end)
 
 exports('RemoveLocalEntity', function(entity, names)
     local ok, bridge = pcall(buildBridge)
     if ok and bridge and bridge.RemoveLocalEntity then
         return bridge.RemoveLocalEntity(entity, names)
+    end
+
+    return SGX.Target and SGX.Target.RemoveLocalEntity and SGX.Target.RemoveLocalEntity(entity, names) or false
+end)
+
+exports('AddModel', function(models, options)
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.AddModel then
+        return bridge.AddModel(models, options)
+    end
+
+    return false
+end)
+
+exports('RemoveModel', function(models, names)
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.RemoveModel then
+        return bridge.RemoveModel(models, names)
+    end
+
+    return false
+end)
+
+exports('AddBoxZone', function(name, coords, size, options)
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.AddBoxZone then
+        return bridge.AddBoxZone(name, coords, size, options)
     end
 
     return false
@@ -501,6 +413,42 @@ exports('RemoveZone', function(name)
     local ok, bridge = pcall(buildBridge)
     if ok and bridge and bridge.RemoveZone then
         return bridge.RemoveZone(name)
+    end
+
+    return false
+end)
+
+exports('ProgressBar', function(data)
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.ProgressBar then
+        return bridge.ProgressBar(data)
+    end
+
+    return false
+end)
+
+exports('ProgressCircle', function(data)
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.ProgressCircle then
+        return bridge.ProgressCircle(data)
+    end
+
+    return false
+end)
+
+exports('CancelProgress', function()
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.CancelProgress then
+        return bridge.CancelProgress()
+    end
+
+    return false
+end)
+
+exports('IsProgressActive', function()
+    local ok, bridge = pcall(buildBridge)
+    if ok and bridge and bridge.IsProgressActive then
+        return bridge.IsProgressActive()
     end
 
     return false

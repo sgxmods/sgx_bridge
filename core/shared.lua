@@ -31,5 +31,5 @@ SGX.Shared = Shared
 
 AddEventHandler('onResourceStart', function(res)
     if res ~= GetCurrentResourceName() then return end
-    print(('[%s] v1.0.0 loaded successfully.'):format(res))
+    print(('[%s] v1.2.0 loaded successfully.'):format(res))
 end)
